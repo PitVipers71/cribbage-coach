@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cribbage Coach</title>
+<meta name="claude:search" content="A two-player cribbage game against a CPU opponent with four difficulty levels, played on a wooden pegging board. After every hand a coach grades your discard, pegging and counting against the optimal play, and a stats panel tracks averages, skunks, trends and your biggest leaks. Includes classic racetrack and state-shaped birch boards.">
+<style>
+:root{--cw:64px;--ch:90px;--blue:#1f5fbf;--red:#c0282d;--ink:#2a2a2a}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background-color:#e2c48f;
+ background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.12) 0 3px,transparent 3px 140px),
+ repeating-linear-gradient(0deg,rgba(120,80,30,.07) 0 2px,transparent 2px 9px);min-height:100vh}
+#mScore{display:none;font-size:14px;margin-top:2px}
+header{background:#fafafa;padding:10px 14px;text-align:center;font-weight:600;font-size:18px;box-shadow:0 1px 4px rgba(0,0,0,.15);position:sticky;top:0;z-index:5}
+header .u{color:var(--blue)} header .c{color:var(--red)}
+main{display:grid;grid-template-columns:minmax(470px,620px) 1fr 340px;gap:14px;padding:12px;align-items:start}
+#table{min-width:0;display:flex;flex-direction:column;gap:12px}
+#center{display:flex;justify-content:center}
+#side{width:340px;display:flex;flex-direction:column;gap:10px}
+.zone{background:rgba(255,255,255,.35);border-radius:8px;padding:8px 10px}
+.label{font-weight:700;margin-bottom:6px}
+.label .u{color:var(--blue)}.label .c{color:var(--red)}
+.hand{display:flex;gap:6px;flex-wrap:wrap;min-height:var(--ch)}
+.card{width:var(--cw);height:var(--ch);background:#fff;border:1px solid #333;border-radius:6px;position:relative;
+ box-shadow:1px 2px 3px rgba(0,0,0,.25);user-select:none;flex:none;transition:transform .15s}
+.card .tl,.card .br{position:absolute;font-weight:700;font-size:calc(var(--cw)*.24);line-height:1;text-align:center}
+.card .tl{top:4px;left:4px}.card .br{bottom:4px;right:4px;transform:rotate(180deg)}
+.card .mid{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:calc(var(--cw)*.5)}
+.card .mid.face{font-size:calc(var(--cw)*.42);font-weight:800;font-family:Georgia,serif}
+.card.red{color:#c8102e}.card.blk{color:#111}
+.card.back{background:repeating-linear-gradient(45deg,#b22 0 4px,#d44 4px 8px);border:3px solid #fff;outline:1px solid #555}
+.card.click{cursor:pointer}.card.click:hover{transform:translateY(-4px)}
+.card.sel{transform:translateY(-12px);box-shadow:0 0 0 3px #f5b400}
+.card.dim{opacity:.45}
+.card.hint{box-shadow:0 0 0 3px #19a64a}
+.card.mini{--cw:38px;--ch:54px}
+.pile{display:flex;min-height:var(--ch)}
+.pile .card{margin-right:calc(var(--cw)*-.55)}
+#mid{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+.count{font-size:22px;text-align:center;margin-bottom:4px}
+.small{font-size:12px;color:#444;text-align:center;margin-top:3px}
+#actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+button{font:inherit;border:0;border-radius:6px;padding:8px 14px;background:#2f6d3a;color:#fff;cursor:pointer;font-weight:600}
+button:disabled{background:#999;cursor:default}
+button.alt{background:#555}button.gold{background:#b07a00}
+#countArea:empty{display:none}
+.cntbox{background:#fff;border-radius:8px;padding:10px;margin-bottom:8px}
+.cntbox ul{margin:6px 0 0;padding-left:18px;font-size:14px}
+.score{display:grid;grid-template-columns:auto 1fr auto auto;gap:4px 8px;align-items:center;background:rgba(255,255,255,.85);border-radius:8px;padding:8px}
+.score .nm{font-weight:700}.score .pts{font-size:22px;font-weight:700;text-align:right}
+.chip{font-size:11px;background:#222;color:#fff;border-radius:9px;padding:1px 6px}
+.dot{width:12px;height:12px;border-radius:50%}
+#board{height:calc(100vh - 80px);min-height:560px;width:auto;max-width:100%;display:block;border-radius:16px;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+#board.mn{box-shadow:none;border-radius:0}
+#board circle.peg{transition:cx .6s,cy .6s}
+#coachBtn{width:100%;max-width:460px;background:#123c6b;padding:10px;text-align:left;line-height:1.3}
+#coachBtn b{font-size:20px}
+#toolbar{display:flex;gap:6px;flex-wrap:wrap}#toolbar button{flex:1;padding:7px 6px;font-size:13px}
+#log{background:rgba(255,255,255,.85);border-radius:8px;max-height:calc(100vh - 330px);min-height:200px;overflow:auto;font-size:13px}
+#log div{padding:4px 8px;border-bottom:1px solid #e5e5e5}
+.u{color:var(--blue)}.c{color:var(--red)}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:20;padding:10px}
+.overlay.hidden,.hidden{display:none!important}
+.mbox{background:#fbf7ef;border-radius:10px;max-width:860px;width:100%;max-height:92vh;overflow:auto;padding:18px;position:relative}
+.mbox h2{margin:0 0 10px;color:#123c6b;font-size:20px}
+.mbox h3{margin:16px 0 6px;color:#123c6b;font-size:16px}
+.xbtn{position:absolute;right:10px;top:8px;background:#555;padding:4px 10px}
+body.back-mn .card.back{background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 90'><rect width='64' height='90' fill='%231d4a2a'/><rect x='4.5' y='4.5' width='55' height='81' rx='3' fill='none' stroke='%2366c25a' stroke-width='1.4'/><rect x='7.5' y='7.5' width='49' height='75' rx='2' fill='none' stroke='%2366c25a' stroke-width='.5'/><g fill='%2366c25a'><path d='M32 27 l9 12 h-4.5 l7 10 h-23 l7 -10 h-4.5z'/><rect x='30.6' y='49' width='2.8' height='5'/><path d='M12 12 l2 2 -2 2 -2 -2z M52 12 l2 2 -2 2 -2 -2z M12 74 l2 2 -2 2 -2 -2z M52 74 l2 2 -2 2 -2 -2z'/><path d='M5.5 40 l1.6 2 -1.6 2 -1.6 -2z M58.5 46 l1.6 2 -1.6 2 -1.6 -2z' opacity='.8'/></g><g fill='none' stroke='%2366c25a' stroke-width='.7'><path d='M18 62 q14 -5 28 0'/><path d='M22 66 q10 -3 20 0'/></g></svg>") center/100% 100%;border:1px solid #222;outline:none}
+#board.mn{filter:none}
+#coachPanel.wide{width:min(900px,calc(100vw - 380px))}
+#coachPanel{position:fixed;right:364px;top:60px;width:min(560px,calc(100vw - 380px));max-height:calc(100vh - 80px);overflow:auto;z-index:15;
+ background:#fbf7ef;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.35);padding:16px}
+table.t{border-collapse:collapse;width:100%;font-size:14px}
+table.t th,table.t td{border:1px solid #333;padding:5px 7px;text-align:center}
+table.t th{background:#f0a35e;color:#fff}
+table.t td:first-child{font-weight:600}
+table.t tr.me td{background:#fff3c4}
+table.t tr.best td{background:#d9f2dc}
+.stat-head{display:grid;grid-template-columns:1fr auto;gap:6px 20px;font-size:14px;margin-bottom:10px}
+.pill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700;color:#fff}
+.good{background:#2e8b44}.ok{background:#c08a00}.bad{background:#b33}
+.opt{display:flex;justify-content:space-between;gap:8px;padding:2px 6px;border-radius:4px}
+.opt.best{background:#d9f2dc}.opt.me{outline:2px solid #f5b400}
+.dec{background:#fff;border-radius:8px;padding:8px;margin-bottom:8px}
+.form-row{margin:10px 0}
+.form-row label{font-weight:600}
+.lvl{display:flex;justify-content:space-between;font-size:12px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.tile{background:#fff;border-radius:8px;padding:8px;text-align:center}
+.tile b{display:block;font-size:22px}
+.cards-inline{display:inline-flex;gap:3px;vertical-align:middle}
+.ci{font-weight:700}.ci.r{color:#c8102e}
+input[type=number]{width:70px;font-size:18px;padding:4px}
+@media (max-width:900px){
+ main{display:flex;flex-direction:column;padding:8px}
+ #side,#table{width:100%}
+ :root{--cw:52px;--ch:74px}
+ #board{height:auto;width:100%;max-width:240px;min-height:0;margin:0 auto}
+ #board.mn{max-width:100%}
+ #coachPanel.wide{width:auto}
+ #center{width:100%}
+ #mScore{display:block}
+ #coachPanel{right:8px;left:8px;top:54px;width:auto}
+ header{font-size:15px}
+}
+</style>
+</head>
+<body>
+<header><div id="status">Cribbage Coach</div><div id="mScore"></div></header>
+<main>
+ <section id="table">
+  <div class="zone"><div class="label"><span class="c">CPU</span> <span id="cpuLvl" style="font-weight:400;font-size:13px"></span></div><div id="oppHand" class="hand"></div></div>
+  <div class="zone" id="mid">
+   <div><div class="small">Starter</div><div id="cut" class="hand"></div></div>
+   <div style="flex:1;min-width:160px"><div class="count">Count <b id="count">0</b></div><div id="pile" class="pile"></div></div>
+   <div><div class="small" id="cribLbl">Crib</div><div id="crib" class="hand"></div></div>
+  </div>
+  <div id="countArea"></div>
+  <div class="zone"><div class="label"><span class="u">My hand</span></div><div id="myHand" class="hand"></div><div id="actions"></div></div>
+  <button id="coachBtn" class="hidden" disabled>Hand coach<br><span style="font-weight:400">Play a hand to get a coach score</span></button>
+ </section>
+ <section id="center"><svg id="board" viewBox="16 114 268 608"></svg></section>
+ <aside id="side">
+  <div class="score" id="scoreBox"></div>
+  <div id="toolbar"><button id="bNew">New match</button><button id="bStats" class="alt">My stats</button><button id="bSet" class="alt">Settings</button><button id="bHelp" class="alt">Help</button><button id="bResetT" class="alt" style="background:#933">Reset stats</button></div>
+  <div id="log"></div>
+ </aside>
+</main>
+<div id="coachPanel" class="hidden"></div>
+<div id="overlay" class="overlay hidden"><div class="mbox"><button class="xbtn" id="mClose">✕</button><div id="mBody"></div></div></div>
+<div id="dlg" class="overlay hidden" style="z-index:40"><div class="mbox" style="max-width:440px"><div id="dlgMsg" style="font-size:16px;margin-bottom:14px"></div><button id="dlgOk">OK</button> <button id="dlgNo" class="alt">Cancel</button></div></div>
+<input type="file" id="importFile" accept="application/json" class="hidden">
+<script>
+"use strict";
+/* ================= constants & utilities ================= */
+const CRIB_ME=[[5.27,4.19,4.43,5.32,5.38,3.79,3.82,3.74,3.45,3.33,3.58,3.23,3.22],[4.19,5.66,6.87,4.51,5.46,3.95,3.98,3.66,3.69,3.53,3.78,3.44,3.52],[4.43,6.87,5.98,4.71,5.87,3.59,3.79,3.91,3.82,3.65,3.77,3.59,3.57],[5.32,4.51,4.71,5.51,6.32,3.83,3.76,3.89,3.68,3.57,3.84,3.5,3.51],[5.38,5.46,5.87,6.32,8.76,6.57,6.05,5.59,5.38,6.62,6.92,6.58,6.51],[3.79,3.95,3.59,3.83,6.57,5.78,5.02,4.79,5.16,3.12,3.34,3.18,3.12],[3.82,3.98,3.79,3.76,6.05,5.02,6,6.81,4.33,3.17,3.39,3.23,3.35],[3.74,3.66,3.91,3.89,5.59,4.79,6.81,5.73,4.75,3.8,3.45,3.22,3.16],[3.45,3.69,3.82,3.68,5.38,5.16,4.33,4.75,5.09,4.25,3.91,2.95,3],[3.33,3.53,3.65,3.57,6.62,3.12,3.17,3.8,4.25,4.73,4.42,3.35,2.8],[3.58,3.78,3.77,3.84,6.92,3.34,3.39,3.45,3.91,4.42,5.24,4.6,3.9],[3.23,3.44,3.59,3.5,6.58,3.18,3.23,3.22,2.95,3.35,4.6,4.56,3.31],[3.22,3.52,3.57,3.51,6.51,3.12,3.35,3.16,3,2.8,3.9,3.31,4.53]]; // your crib: pone (CPU) discards defensively
+const CRIB_OPP=[[5.96,4.93,4.98,5.63,6.09,4.86,4.79,4.85,4.66,4.42,4.65,4.26,4.22],[4.93,6.47,7.17,5.24,6.21,5.02,5.03,4.94,4.74,4.51,4.79,4.48,4.46],[4.98,7.17,6.63,5.94,6.83,4.86,5.07,5.08,4.77,4.71,4.93,4.45,4.43],[5.63,5.24,5.94,6.59,7.35,5.4,4.75,4.89,4.73,4.46,4.77,4.4,4.23],[6.09,6.21,6.83,7.35,9.62,7.54,7.03,6.41,6.22,7.46,7.76,7.25,7.26],[4.86,5.02,4.86,5.4,7.54,7.07,6.59,6.02,6.28,4.41,4.58,4.28,4.24],[4.79,5.03,5.07,4.75,7.03,6.59,7.3,7.79,5.37,4.35,4.67,4.31,4.23],[4.85,4.94,5.08,4.89,6.41,6.02,7.79,6.7,5.79,4.95,4.57,4.32,4.2],[4.66,4.74,4.77,4.73,6.22,6.28,5.37,5.79,6.32,5.57,4.97,4.05,4.08],[4.42,4.51,4.71,4.46,7.46,4.41,4.35,4.95,5.57,6.09,5.73,4.75,3.9],[4.65,4.79,4.93,4.77,7.76,4.58,4.67,4.57,4.97,5.73,6.48,5.54,4.7],[4.26,4.48,4.45,4.4,7.25,4.28,4.31,4.32,4.05,4.75,5.54,5.81,4.4],[4.22,4.46,4.43,4.23,7.26,4.24,4.23,4.2,4.08,3.9,4.7,4.4,5.63]]; // CPU's crib: dealer discards to help its own crib
+const CRIB_AVG=5.3;
+const RN=['A','2','3','4','5','6','7','8','9','10','J','Q','K'], SU=['♠','♥','♦','♣'];
+const rk=c=>c%13, st=c=>(c/13)|0, val=r=>r>9?10:r+1, cv=c=>val(rk(c));
+const red=c=>st(c)===1||st(c)===2;
+const cname=c=>RN[rk(c)]+SU[st(c)];
+const LEVELS=['Beginner','Average','Advanced','Expert'];
+const TEMP=[1.2,0.55,0.22,0];
+const NAMES=['You','CPU'];
+const BENCH={hand:8.1,crib:4.7,pegPone:2.5,pegDealer:4.5,discard:92,peg:88,count:98,overall:90};
+const $=s=>document.querySelector(s);
+class Abort{}
+let ABORT=false;
+const sleep=ms=>new Promise((r,j)=>setTimeout(()=>ABORT?j(new Abort()):r(),ms));
+function ask(msg,{ok='OK',cancel='Cancel'}={}){return new Promise(r=>{$('#dlgMsg').innerHTML=msg;$('#dlgOk').textContent=ok;const n=$('#dlgNo');n.style.display=cancel?'':'none';n.textContent=cancel||'';
+ $('#dlg').classList.remove('hidden');const done=v=>{$('#dlg').classList.add('hidden');r(v)};$('#dlgOk').onclick=()=>done(true);n.onclick=()=>done(false)})}
+const say=m=>ask(m,{cancel:null});
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+const sortCards=a=>a.slice().sort((x,y)=>rk(x)-rk(y)||st(x)-st(y));
+const ci=c=>`<span class="ci ${red(c)?'r':''}">${cname(c)}</span>`;
+const cis=a=>a.map(ci).join(' ');
+const fmt=(x,d=2)=>(x>=0?'+':'')+x.toFixed(d);
+const pct=x=>(x*100).toFixed(1)+'%';
+const nm=p=>`<span class="${p?'c':'u'}">${NAMES[p]}</span>`;
+class GameOver{}
+
+/* ================= scoring ================= */
+function scoreFast(h,cut,isCrib){
+ const c=[h[0],h[1],h[2],h[3],cut];let p=0;const v=c.map(cv);
+ for(let m=1;m<32;m++){let s=0;for(let i=0;i<5;i++)if(m>>i&1)s+=v[i];if(s===15)p+=2}
+ const cnt=new Array(13).fill(0);for(const x of c)cnt[rk(x)]++;for(const n of cnt)p+=n*(n-1);
+ let i=0;while(i<13){if(!cnt[i]){i++;continue}let j=i,m=1;while(j<13&&cnt[j]){m*=cnt[j];j++}if(j-i>=3)p+=(j-i)*m;i=j}
+ const s0=st(h[0]);if(st(h[1])===s0&&st(h[2])===s0&&st(h[3])===s0){if(st(cut)===s0)p+=5;else if(!isCrib)p+=4}
+ for(let k=0;k<4;k++)if(rk(h[k])===10&&st(h[k])===st(cut))p++;
+ return p;
+}
+function scoreDetail(h,cut,isCrib){
+ const c=[...h,cut],items=[];
+ for(let m=1;m<32;m++){let s=0,cs=[];for(let i=0;i<5;i++)if(m>>i&1){s+=cv(c[i]);cs.push(c[i])}if(s===15)items.push({t:'Fifteen',p:2,cards:cs})}
+ for(let i=0;i<5;i++)for(let j=i+1;j<5;j++)if(rk(c[i])===rk(c[j]))items.push({t:'Pair',p:2,cards:[c[i],c[j]]});
+ for(let len=5;len>=3;len--){let f=false;for(let m=1;m<32;m++){let bits=0;for(let i=0;i<5;i++)bits+=m>>i&1;if(bits!==len)continue;
+  const cs=c.filter((_,i)=>m>>i&1),rs=cs.map(rk).sort((a,b)=>a-b);let ok=true;for(let k=1;k<len;k++)if(rs[k]!==rs[k-1]+1)ok=false;
+  if(ok){f=true;items.push({t:'Run of '+len,p:len,cards:cs})}}if(f)break}
+ const s0=st(h[0]);if(h.every(x=>st(x)===s0)){if(st(cut)===s0)items.push({t:'Flush',p:5,cards:c});else if(!isCrib)items.push({t:'Flush',p:4,cards:h})}
+ for(const x of h)if(rk(x)===10&&st(x)===st(cut))items.push({t:'Nobs',p:1,cards:[x]});
+ return {total:items.reduce((a,b)=>a+b.p,0),items};
+}
+// pegging points for the card just played (last in seq). seq = ranks since last reset.
+function pegScore(seq,count,why){
+ let p=0;const w=why?[]:null;
+ if(count===15){p+=2;w&&w.push('15 for 2')} if(count===31){p+=2;w&&w.push('31 for 2')}
+ const n=seq.length,last=seq[n-1];let k=1;while(k<n&&seq[n-1-k]===last)k++;
+ const pp=k===2?2:k===3?6:k===4?12:0;if(pp){p+=pp;w&&w.push((k===2?'Pair':k===3?'Three of a kind':'Four of a kind')+' for '+pp)}
+ for(let len=Math.min(n,7);len>=3;len--){const s=seq.slice(n-len).sort((a,b)=>a-b);let ok=true;for(let i=1;i<len;i++)if(s[i]!==s[i-1]+1){ok=false;break}
+  if(ok){p+=len;w&&w.push('Run of '+len+' for '+len);break}}
+ return why?{p,why:w}:p;
+}
+
+/* ================= win probability table ================= */
+function normDist(mu,sd,lo,hi){const d=[];let t=0;for(let k=0;k<=hi;k++){const v=k<lo?0:Math.exp(-((k-mu)**2)/(2*sd*sd));d.push(v);t+=v}return d.map(v=>v/t)}
+const PONE_D=normDist(10.3,4.6,0,30), DEAL_D=normDist(17,6.4,1,42), PEG_P=2.5, PEG_D=4.5;
+let W;
+function buildW(){ // W[d][a][b]: P(me win) at start of a deal, me score a, opp b, d=1 if I deal
+ W=new Float32Array(2*14641);
+ const g=(d,a,b)=>a>=121?1:b>=121?0:W[d*14641+a*121+b];
+ for(let a=120;a>=0;a--)for(let b=120;b>=0;b--){
+  let v1=0;for(let k=0;k<PONE_D.length;k++){const pk=PONE_D[k];if(!pk)continue;if(b+k>=121)continue;let s=0;for(let j=1;j<DEAL_D.length;j++){const pj=DEAL_D[j];s+=pj*g(0,a+j,b+k)}v1+=pk*s}
+  W[14641+a*121+b]=v1;
+  let v0=0;for(let k=0;k<PONE_D.length;k++){const pk=PONE_D[k];if(!pk)continue;if(a+k>=121){v0+=pk;continue}let s=0;for(let j=1;j<DEAL_D.length;j++)s+=DEAL_D[j]*g(1,a+k,b+j);v0+=pk*s}
+  W[a*121+b]=v0;
+ }
+}
+function Wi(a,b,d){ // bilinear
+ if(a>=121)return 1;if(b>=121)return 0;a=Math.max(0,a);b=Math.max(0,b);
+ const a0=Math.floor(a),b0=Math.floor(b),fa=a-a0,fb=b-b0;
+ const g=(x,y)=>x>=121?1:y>=121?0:W[d*14641+x*121+y];
+ return (1-fa)*((1-fb)*g(a0,b0)+fb*g(a0,b0+1))+fa*((1-fb)*g(a0+1,b0)+fb*g(a0+1,b0+1));
+}
+const endgame=(a,b)=>Math.max(a,b)>=85;
+
+/* ================= discard analysis ================= */
+// expected net pegging (me - opp) for each kept hand, vs random opponent hands, perfect-information search
+function pegSim(keeps,h6,iDeal,me,opp,N){
+ const rest=[];for(let c=0;c<52;c++)if(!h6.includes(c))rest.push(c);
+ const keyOf=k=>k.map(rk).sort((a,b)=>a-b).join(','),uniq=new Map();keeps.forEach(k=>uniq.set(keyOf(k),0));
+ const ks=[...uniq.keys()].map(x=>x.split(',').map(Number));
+ for(let s=0;s<N;s++){
+  for(let k=0;k<4;k++){const j=k+(Math.random()*(rest.length-k)|0);[rest[k],rest[j]]=[rest[j],rest[k]]}
+  const oR=rest.slice(0,4).map(rk);
+  ks.forEach((h,i)=>{const key=h.join(',');uniq.set(key,uniq.get(key)+pegNode([h,oR],iDeal?1:0,0,[],-1,[0,0]))});
+ }
+ return keeps.map(k=>uniq.get(keyOf(k))/N);
+}
+function analyzeDiscards(h6,myCrib,me,opp){
+ const res=[],wp=endgame(me,opp);
+ const rest=[];for(let c=0;c<52;c++)if(!h6.includes(c))rest.push(c);
+ for(let i=0;i<6;i++)for(let j=i+1;j<6;j++){
+  const keep=h6.filter((_,k)=>k!==i&&k!==j),dis=[h6[i],h6[j]];
+  let hs=0;const pts=[];for(const c of rest){const p=scoreFast(keep,c,false);hs+=p;pts.push(p)}
+  const handEV=hs/rest.length,cribEV=(myCrib?CRIB_ME:CRIB_OPP)[rk(dis[0])][rk(dis[1])];
+  const o={dis,keep,handEV,cribEV:myCrib?cribEV:-cribEV,total:handEV+(myCrib?cribEV:-cribEV),wp:null,pts};
+  res.push(o);
+ }
+ const peg=pegSim(res.map(o=>o.keep),h6,myCrib,me,opp,60);
+ const pegAvg=myCrib?PEG_D-PEG_P:PEG_P-PEG_D;
+ res.forEach((o,i)=>{o.pegEV=peg[i];o.total+=o.pegEV;
+  const pts=o.pts,dis=o.dis,cribEV=Math.abs(o.cribEV),pa=o.pegEV-pegAvg;
+  if(wp){let w=0;
+   for(const h of pts){
+    if(!myCrib){const myF=me+PEG_P+h+pa;if(myF>=121){w+=1;continue}
+     const sh=cribEV-CRIB_AVG;let s=0;for(let k=1;k<DEAL_D.length;k++){const oF=opp+k+sh;s+=DEAL_D[k]*(oF>=121?0:Wi(myF,oF,1))}w+=s}
+    else{let s=0;for(let k=0;k<PONE_D.length;k++){const oF=opp+k;if(oF>=121)continue;const myF=me+PEG_D+h+cribEV+pa;s+=PONE_D[k]*(myF>=121?1:Wi(myF,oF,0))}w+=s}
+   }o.wp=w/pts.length}
+  delete o.pts;
+ });
+ let mode=wp?'wp':'ev';
+ if(wp){const ws=res.map(o=>o.wp);if(Math.max(...ws)-Math.min(...ws)<0.005)mode='ev'} // win % can't separate choices: fall back to points
+ res.sort((a,b)=>mode==='wp'?(b.wp-a.wp||b.total-a.total):b.total-a.total);
+ return {mode,list:res};
+}
+
+/* ================= pegging search ================= */
+const WINV=60;
+function rem(a,i){const b=a.slice();b.splice(i,1);return b}
+function pegNode(h,turn,count,seq,last,sc){
+ const me=h[turn];let can=false;for(const r of me)if(val(r)+count<=31){can=true;break}
+ if(!can){
+  let co=false;for(const r of h[1-turn])if(val(r)+count<=31){co=true;break}
+  if(co)return pegNode(h,1-turn,count,seq,last,sc);
+  let d=0;const nsc=[sc[0],sc[1]];
+  if(count>0&&last>=0){d=last===0?1:-1;nsc[last]++;if(nsc[last]>=121)return d+(last===0?WINV:-WINV)}
+  if(!h[0].length&&!h[1].length)return d;
+  return d+pegNode(h,1-last,0,[],last,nsc);
+ }
+ let best=turn===0?-1e9:1e9,seen=0;const sg=turn===0?1:-1;
+ for(let i=0;i<me.length;i++){const r=me[i];if(seen>>r&1)continue;seen|=1<<r;const nc=count+val(r);if(nc>31)continue;
+  const ns=seq.concat(r),p=pegScore(ns,nc);const nh=turn===0?[rem(h[0],i),h[1]]:[h[0],rem(h[1],i)];let v;
+  if(sc[turn]+p>=121)v=sg*(p+WINV);
+  else{const nsc=[sc[0],sc[1]];nsc[turn]+=p;v=sg*p+(nc===31?pegNode(nh,1-turn,0,[],turn,nsc):pegNode(nh,1-turn,nc,ns,turn,nsc))}
+  if(turn===0?v>best:v<best)best=v;
+ }
+ return best;
+}
+// options for the player to move: EV = expected net pegging points (you minus opponent) for the rest of the hand
+function pegOptions(hand,unseen,oppN,count,seqR,me,opp,samples){
+ const opts=[],seen=new Set();
+ for(const c of hand){const r=rk(c);if(seen.has(r)||val(r)+count>31)continue;seen.add(r);opts.push({card:c,r,ev:0})}
+ if(opts.length<2){return opts}
+ const myR=hand.map(rk);
+ for(let s=0;s<samples;s++){
+  const pool=unseen.slice(),oR=[];for(let k=0;k<oppN&&pool.length;k++){const j=Math.random()*pool.length|0;oR.push(rk(pool[j]));pool.splice(j,1)}
+  for(const o of opts){const nc=count+val(o.r),ns=seqR.concat(o.r),p=pegScore(ns,nc);let v;
+   if(me+p>=121)v=p+WINV;
+   else{const mh=rem(myR,myR.indexOf(o.r));v=p+(nc===31?pegNode([mh,oR],1,0,[],0,[me+p,opp]):pegNode([mh,oR],1,nc,ns,0,[me+p,opp]))}
+   o.ev+=v}
+ }
+ for(const o of opts)o.ev/=samples;
+ opts.sort((a,b)=>b.ev-a.ev);return opts;
+}
+function chooseByLevel(list,valFn,level){
+ if(level>=3||list.length<2)return list[0];
+ const T=TEMP[level],best=valFn(list[0]);const w=list.map(o=>Math.exp((valFn(o)-best)/T));
+ let r=Math.random()*w.reduce((a,b)=>a+b,0);for(let i=0;i<list.length;i++){r-=w[i];if(r<=0)return list[i]}return list[0];
+}
+
+/* ================= storage ================= */
+const KEY='cribbageCoach.v1';
+let DB=load();
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.games)return d}catch(e){}return{v:1,settings:{},games:[],hands:[],matches:[]}}
+function save(){try{if(DB.hands.length>1500)DB.hands=DB.hands.slice(-1500);localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){console.warn(e)}}
+const S=Object.assign({board:'classic',back:'red',matchLen:1,level:1,hints:false,manual:false,autoGo:true,autoLast:true,speed:1},DB.settings);
+const DELAY=()=>[1400,800,300][S.speed];
+
+/* ================= board ================= */
+// ---- classic racetrack geometry ----
+const LEG=430,ARC=Math.PI*80,SP=1070/137.4,GAP=SP*.8;
+function cpos(s){
+ if(s<LEG)return{x:70,y:660-s,nx:-1,ny:0};
+ if(s<LEG+ARC){const an=Math.PI-(s-LEG)/80;return{x:150+80*Math.cos(an),y:230-80*Math.sin(an),nx:Math.cos(an),ny:-Math.sin(an)}}
+ return{x:230,y:230+(s-LEG-ARC),nx:1,ny:0};
+}
+function classicHoleS(i){if(i>=121)return 1090+SP*2.2;if(i<=0)return 20-SP*(1.8+(-i)*1.1);return 20+(i-1)*SP+Math.floor((i-1)/5)*GAP}
+// ---- generic serpentine geometry (rows joined by U-turns) ----
+function serpentine(rows,leadIn){
+ const pts=[{x:rows[0].x0-leadIn,y:rows[0].y}];
+ rows.forEach((rw,k)=>{const n=Math.max(2,Math.ceil(Math.abs(rw.x1-rw.x0)/2));for(let i=0;i<=n;i++)pts.push({x:rw.x0+(rw.x1-rw.x0)*i/n,y:rw.y});
+  const nx=rows[k+1];if(nx){const dir=rw.x1>rw.x0?1:-1,rr=(nx.y-rw.y)/2,cy=rw.y+rr;for(let i=1;i<60;i++){const t=i/60*Math.PI;pts.push({x:rw.x1+dir*rr*Math.sin(t),y:cy-rr*Math.cos(t)})}}});
+ const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y));
+ const L=cum[cum.length-1];
+ const pos=s=>{s=Math.max(0,Math.min(L,s));let lo=0,hi=cum.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(cum[m]<=s)lo=m;else hi=m}
+  const a=pts[lo],b=pts[hi],f=(s-cum[lo])/((cum[hi]-cum[lo])||1),dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1;
+  return{x:a.x+dx*f,y:a.y+dy*f,nx:dy/d,ny:-dx/d}};
+ return{pos,L};
+}
+const MN_ROWS=[{y:78,x0:62,x1:300},{y:158,x0:300,x1:86},{y:238,x0:86,x1:310},{y:318,x0:310,x1:96},{y:398,x0:96,x1:268},{y:478,x0:268,x1:96},{y:558,x0:96,x1:448}];
+const MN_GEO=serpentine(MN_ROWS,40);
+const MN_BASE=52,MN_SP=(MN_GEO.L-MN_BASE-2)/139.6,MN_GAP=MN_SP*.8;
+function mnHoleS(i){if(i>=121)return MN_BASE+119*MN_SP+23*MN_GAP+2.2*MN_SP;if(i<=0)return MN_BASE-MN_SP*(1.8+(-i)*1.1);return MN_BASE+(i-1)*MN_SP+Math.floor((i-1)/5)*MN_GAP}
+const MN_OUTLINE=[[8,13],[146,7],[153,21],[286,39],[312,34],[395,60],[468,75],[595,73],[520,138],[442,200],[390,242],[387,283],[374,320],[346,351],[359,377],[364,419],[348,445],[406,497],[442,533],[499,585],[507,647],[34,647],[31,439],[9,385],[26,361],[16,231],[13,127]];
+const ENG='#8a5a2b';
+function pine(x,y,h){const w=h*.45;return `<path d="M${x} ${y-h} L${x+w*.55} ${y-h*.55} L${x+w*.3} ${y-h*.55} L${x+w*.8} ${y-h*.15} L${x+w*.15} ${y-h*.15} L${x+w*.15} ${y} L${x-w*.15} ${y} L${x-w*.15} ${y-h*.15} L${x-w*.8} ${y-h*.15} L${x-w*.3} ${y-h*.55} L${x-w*.55} ${y-h*.55}Z" fill="${ENG}"/>`}
+function waves(x,y,w){let d=`M${x} ${y}`;for(let i=0;i<w;i+=12)d+=` q3 -3 6 0 t6 0`;return `<path d="${d}" stroke="${ENG}" stroke-width="1" fill="none" opacity=".7"/>`}
+const BOARDS={
+ classic:{name:'Classic racetrack',vb:'16 114 268 608',pos:cpos,holeS:classicHoleS,lane:[11,-11],hr:2.5,pr:4.6,lab:27,labCol:'#f3d9a8',skW:22,
+  bg(){const d=`M70 690 L70 230 A80 80 0 0 1 230 230 L230 690`;
+   return `<defs><linearGradient id="wood" x1="0" x2="1"><stop offset="0" stop-color="#6b4423"/><stop offset=".5" stop-color="#8a5a2f"/><stop offset="1" stop-color="#5e3a1d"/></linearGradient>
+   <pattern id="grain" width="300" height="12" patternUnits="userSpaceOnUse"><path d="M0 6 Q75 2 150 6 T300 6" stroke="rgba(0,0,0,.12)" fill="none"/></pattern></defs>
+   <rect x="2" y="2" width="296" height="716" rx="16" fill="url(#wood)"/><rect x="2" y="2" width="296" height="716" rx="16" fill="url(#grain)"/>
+   <path d="${d}" stroke="#f4efe6" stroke-width="44" fill="none" stroke-linecap="round"/>`},
+  deco(f){return `<text x="212" y="${f.y+4}" font-size="11" fill="#f3d9a8" text-anchor="end" font-weight="700">FINISH →</text>
+   <text x="70" y="717" font-size="10" fill="#f3d9a8" text-anchor="middle" font-weight="700">START</text>
+   <text x="150" y="420" font-size="16" fill="#f3d9a8" text-anchor="middle" font-family="Georgia" font-weight="700">CRIBBAGE</text><text x="150" y="440" font-size="11" fill="#f3d9a8" text-anchor="middle">COACH</text>
+   <circle cx="112" cy="480" r="6" fill="#1f5fbf"/><text x="122" y="484" font-size="10" fill="#fff">You (outer)</text><circle cx="112" cy="498" r="6" fill="#c0282d"/><text x="122" y="502" font-size="10" fill="#fff">CPU (inner)</text>`}},
+ mn:{name:'Minnesota (laser-cut birch)',vb:'0 0 604 656',pos:MN_GEO.pos,holeS:mnHoleS,lane:[9,-9],hr:3.6,pr:5.6,lab:22,labCol:ENG,skW:17,
+  bg(){const pts=MN_OUTLINE.map(p=>p.join(',')).join(' ');
+   return `<defs><linearGradient id="birch" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f1dfc1"/><stop offset=".6" stop-color="#e8d0aa"/><stop offset="1" stop-color="#dcc095"/></linearGradient>
+   <pattern id="bgrain" width="200" height="9" patternUnits="userSpaceOnUse"><path d="M0 4 Q50 2 100 4 T200 4" stroke="rgba(150,100,50,.10)" fill="none"/></pattern>
+   <filter id="sh" x="-5%" y="-5%" width="110%" height="110%"><feDropShadow dx="3" dy="4" stdDeviation="3" flood-opacity=".45"/></filter></defs>
+   <polygon points="${pts}" fill="url(#birch)" stroke="#a5814f" stroke-width="2" stroke-linejoin="round" filter="url(#sh)"/>
+   <polygon points="${pts}" fill="url(#bgrain)"/>`},
+  deco(f){let h='';
+   [[430,112,30],[462,104,26],[496,100,22],[528,94,18],[415,150,24],[445,175,20]].forEach(a=>h+=pine(...a));
+   [[34,50,20],[48,52,15],[22,290,22],[30,470,20],[52,625,24],[66,628,18],[470,630,26],[488,632,20]].forEach(a=>h+=pine(...a));
+   h+=waves(120,605,110)+(S.logo?waves(70,622,90):waves(260,620,120))+waves(150,632,90)+waves(420,520,40)+waves(380,300,0);
+   // loon
+   h+=`<g fill="${ENG}" transform="translate(${S.logo?215:300},${S.logo?606:600})"><path d="M-34 4 Q-30 -8 -6 -8 L10 -9 Q16 -20 24 -20 Q31 -20 32 -15 L42 -13 L32 -11 Q28 -6 22 -3 Q16 4 0 6 Q-22 9 -34 4Z"/></g>`;
+   h+=`<text x="${MN_ROWS[0].x0-40}" y="${MN_ROWS[0].y+30}" font-size="11" fill="${ENG}" font-weight="700" letter-spacing="1">START</text>`;
+   h+=`<text x="${f.x-14}" y="${f.y-12}" font-size="11" fill="${ENG}" font-weight="700" letter-spacing="1">FINISH</text>`;
+   if(S.logo)h+=`<image href="${S.logo}" x="335" y="576" width="125" height="64" preserveAspectRatio="xMidYMid meet"/>`;else h+=`<text x="500" y="168" font-size="13" fill="${ENG}" font-family="Georgia" font-weight="700" text-anchor="middle">NORTH</text><text x="500" y="184" font-size="13" fill="${ENG}" font-family="Georgia" font-weight="700" text-anchor="middle">WOODS</text>`;
+   h+=`<circle cx="120" cy="640" r="5" fill="#1f5fbf"/><text x="128" y="644" font-size="10" fill="${ENG}">You</text><circle cx="160" cy="640" r="5" fill="#c0282d"/><text x="168" y="644" font-size="10" fill="${ENG}">CPU</text>`;
+   return h}}
+};
+let TH=BOARDS[S.board]||BOARDS.classic;
+function holeXY(i,p){const c=TH.pos(TH.holeS(i));if(i>=121)return{x:c.x,y:c.y};const o=TH.lane[p];return{x:c.x+c.nx*o,y:c.y+c.ny*o}}
+function drawBoard(){
+ TH=BOARDS[S.board]||BOARDS.classic;
+ const sv=$('#board');sv.setAttribute('viewBox',TH.vb);sv.classList.toggle('mn',S.board==='mn');
+ let h=TH.bg();
+ for(let p=0;p<2;p++)for(let i=-1;i<=120;i++){const q=holeXY(i,p);h+=`<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${TH.hr}" fill="${i<=0?'#777':'#222'}"/>`}
+ for(let i=10;i<=120;i+=10){const c=TH.pos(TH.holeS(i)),o=TH.lab;h+=`<text x="${(c.x+c.nx*o).toFixed(1)}" y="${(c.y+c.ny*o+3).toFixed(1)}" font-size="9" fill="${TH.labCol}" text-anchor="middle">${i}</text>`}
+ for(const i of [60,90]){const s=(TH.holeS(i)+TH.holeS(i+1))/2,c=TH.pos(s),w=TH.skW;h+=`<line x1="${c.x-c.nx*w}" y1="${c.y-c.ny*w}" x2="${c.x+c.nx*w}" y2="${c.y+c.ny*w}" stroke="#d4a017" stroke-width="1.5"/>`}
+ const f=holeXY(121,0);h+=`<circle cx="${f.x}" cy="${f.y}" r="${TH.hr+2}" fill="#222" stroke="#d4a017" stroke-width="2"/>`;
+ h+=TH.deco(f);
+ for(let p=0;p<2;p++)for(let k=0;k<2;k++)h+=`<circle class="peg" id="peg${p}${k}" r="${TH.pr}" fill="${p?'#c0282d':'#1f5fbf'}" stroke="#fff" stroke-width="1.3"/>`;
+ sv.innerHTML=h;drawPegs();
+}
+const BACK_FRAME="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 90'><rect width='64' height='90' fill='%231d4a2a'/><rect x='4.5' y='4.5' width='55' height='81' rx='3' fill='none' stroke='%2366c25a' stroke-width='1.4'/><rect x='7.5' y='7.5' width='49' height='75' rx='2' fill='none' stroke='%2366c25a' stroke-width='.5'/><g fill='%2366c25a'><path d='M12 12 l2 2 -2 2 -2 -2z M52 12 l2 2 -2 2 -2 -2z M12 74 l2 2 -2 2 -2 -2z M52 74 l2 2 -2 2 -2 -2z'/><path d='M5.5 40 l1.6 2 -1.6 2 -1.6 -2z M58.5 46 l1.6 2 -1.6 2 -1.6 -2z' opacity='.8'/></g></svg>";
+// card-back copy of the logo: near-black / dark-gray pixels (text) become white, colors and transparency kept
+let logoBackCache={src:null,url:null};
+function whiteTextLogo(src,done){
+ if(logoBackCache.src===src)return done(logoBackCache.url);
+ const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);
+  const d=x.getImageData(0,0,c.width,c.height),a=d.data;
+  for(let i=0;i<a.length;i+=4){const r=a[i],g=a[i+1],b=a[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);
+   if(a[i+3]>0&&mx<150&&mx-mn<40){const t=1-mx/150;a[i]=a[i+1]=a[i+2]=Math.round(255*Math.min(1,t*1.6+.25))}}
+  x.putImageData(d,0,0);logoBackCache={src,url:c.toDataURL('image/png')};done(logoBackCache.url)};im.src=src;
+}
+function applyBack(){document.body.classList.toggle('back-mn',S.back==='mn');
+ let st=$('#logoStyle');if(!st){st=document.createElement('style');st.id='logoStyle';document.head.appendChild(st)}
+ if(!S.logo){st.textContent='';return}
+ whiteTextLogo(S.logo,u=>{st.textContent=`body.back-mn .card.back{background:url("${u}") center/66% auto no-repeat,url("${BACK_FRAME}") center/100% 100%}`})}
+function drawPegs(){
+ for(let p=0;p<2;p++){const f=G?G.scores[p]:0,b=G?G.back[p]:-1;
+  [[f,0],[b,1]].forEach(([i,k])=>{const q=holeXY(i,p),el=$('#peg'+p+k);if(!el)return;el.setAttribute('cx',q.x);el.setAttribute('cy',q.y);el.style.cx=q.x+'px';el.style.cy=q.y+'px'})}
+}
+
+/* ================= rendering ================= */
+function cardHTML(c,cls=''){
+ if(c==null)return `<div class="card back ${cls}"></div>`;
+ const r=rk(c),face=r>=10;
+ return `<div class="card ${red(c)?'red':'blk'} ${cls}" data-c="${c}"><div class="tl">${RN[r]}<br>${SU[st(c)]}</div><div class="mid ${face?'face':''}">${face?RN[r]+SU[st(c)]:SU[st(c)]}</div><div class="br">${RN[r]}<br>${SU[st(c)]}</div></div>`;
+}
+let G=null,MATCH=null;
+function status(html){$('#status').innerHTML=html}
+function log(html){const d=document.createElement('div');d.innerHTML=html;$('#log').prepend(d)}
+function render(){
+ if(!G){$('#scoreBox').innerHTML='';return}
+ $('#cpuLvl').textContent='· '+LEVELS[S.level];
+ const oppN=G.phase==='peg'?G.ph[1].length:G.hands[1].length;
+ $('#oppHand').innerHTML=G.showOpp?sortCards(G.hands[1]).map(c=>cardHTML(c)).join(''):Array.from({length:oppN},()=>cardHTML(null)).join('');
+ $('#cut').innerHTML=G.cut!=null?cardHTML(G.cut):(G.phase==='discard'||G.phase==='cutdeal'?'':cardHTML(null));
+ $('#count').textContent=G.count;
+ $('#pile').innerHTML=G.pile.map(c=>cardHTML(c)).join('');
+ $('#crib').innerHTML=G.crib.length?cardHTML(null):'';
+ $('#cribLbl').innerHTML=G.dealer==null?'Crib':(G.dealer?'<span class="c">CPU</span> crib':'<span class="u">Your</span> crib');
+ // my hand
+ const mine=G.phase==='peg'?G.ph[0]:G.hands[0];
+ let hintSet=new Set();if(G.hint)hintSet=new Set(G.hint);
+ $('#myHand').innerHTML=sortCards(mine).map(c=>{let cls='';
+  if(G.phase==='discard'){cls='click'+(G.sel.has(c)?' sel':'')}
+  else if(G.phase==='peg'&&G.myTurn){cls=cv(c)+G.count<=31?'click':'dim'}
+  if(hintSet.has(c))cls+=' hint';return cardHTML(c,cls)}).join('');
+ // actions
+ let a='';
+ if(G.phase==='discard'){a=`<button id="aDis" ${G.sel.size===2?'':'disabled'}>Send to ${G.dealer?'CPU':'my'} crib</button>`;if(S.hints)a+=`<button class="gold" id="aHint">Hint</button>`}
+ if(G.phase==='peg'&&G.myTurn){if(G.needGo)a=`<button id="aGo">Go</button>`;else if(S.hints&&G.curOpts&&G.curOpts.length>1)a=`<button class="gold" id="aHint">Hint</button>`}
+ if(G.hintText)a+=`<span style="font-size:14px">${G.hintText}</span>`;
+ $('#actions').innerHTML=a;
+ // scoreboard
+ const tgt=MATCH?Math.ceil(MATCH.len/2):1;
+ $('#scoreBox').innerHTML=[0,1].map(p=>`<div class="dot" style="background:${p?'#c0282d':'#1f5fbf'}"></div><div class="nm ${p?'c':'u'}">${NAMES[p]} ${G.dealer===p?'<span class="chip">DEALER</span>':''}</div>
+  <div style="font-size:12px">${MATCH&&MATCH.len>1?`games ${MATCH.wins[p]}/${tgt}`:''}</div><div class="pts">${G.scores[p]}</div>`).join('');
+ $('#mScore').innerHTML=`<span class="u">You ${G.scores[0]}</span> · <span class="c">CPU ${G.scores[1]}</span>${G.dealer!=null?' · '+NAMES[G.dealer]+' deal':''}`;
+ drawPegs();
+}
+document.addEventListener('click',e=>{
+ const t=e.target;
+ const cardEl=t.closest&&t.closest('#myHand .card');
+ if(cardEl&&G){const c=+cardEl.dataset.c;
+  if(G.phase==='discard'){if(G.sel.has(c))G.sel.delete(c);else if(G.sel.size<2)G.sel.add(c);G.hint=null;G.hintText='';render()}
+  else if(G.phase==='peg'&&G.myTurn&&!G.needGo&&cv(c)+G.count<=31)act({type:'play',card:c});
+  return}
+ if(t.id==='aDis')act({type:'discard'});
+ if(t.id==='aGo')act({type:'go'});
+ if(t.id==='aHint')act({type:'hint'});
+ if(t.id==='aCont')act({type:'cont'});
+ if(t.id==='aCount'){const v=parseInt($('#cntIn').value,10);if(!isNaN(v)&&v>=0)act({type:'count',value:v})}
+});
+let pending=null;
+let pendingRej=null;
+function waitAct(){return new Promise((r,j)=>{pending=r;pendingRej=j})}
+function act(a){if(pending){const p=pending;pending=null;p(a)}}
+async function userWait(){const t=performance.now();const a=await waitAct();if(G)G.gs[0].think+=performance.now()-t;return a}
+
+/* ================= game ================= */
+function newStats(){return{hands:0,cribs:0,hand:0,crib:0,pegPone:0,pegDealer:0,high:0,zero:0,think:0}}
+function newGame(){return{scores:[0,0],back:[-1,-1],dealer:null,hands:[[],[]],crib:[],cut:null,pile:[],count:0,phase:'idle',sel:new Set(),
+ gs:[newStats(),newStats()],deals:0,start:Date.now(),handIds:[],ph:[[],[]],played:[[],[]],dealt:[[],[]]}}
+function addPoints(p,pts,cat,why){
+ if(pts<=0)return;G.back[p]=G.scores[p];G.scores[p]=Math.min(121,G.scores[p]+pts);G.gs[p][cat]+=pts;
+ log(`${nm(p)} ${p?'scores':'score'} ${pts} — ${why}`);render();
+ if(G.scores[p]>=121){G.winner=p;throw new GameOver()}
+}
+const pegCat=p=>p===G.dealer?'pegDealer':'pegPone';
+
+async function cutForDeal(){
+ G.phase='cutdeal';
+ while(true){
+  status('Cut for first deal — low card deals');
+  $('#countArea').innerHTML=`<div class="cntbox"><b>Cut for deal.</b> Low card deals (Ace is low). <button id="aCont">Cut the deck</button></div>`;
+  await waitAct();
+  const d=shuffle([...Array(52).keys()]),u=d[0],c=d[1];
+  $('#countArea').innerHTML=`<div class="cntbox"><div style="display:flex;gap:30px;align-items:center"><div>You cut<br>${cardHTML(u)}</div><div>CPU cut<br>${cardHTML(c)}</div><div id="cdRes"></div></div></div>`;
+  if(rk(u)===rk(c)){$('#cdRes').innerHTML='Tie — cut again';await sleep(1300);continue}
+  G.dealer=rk(u)<rk(c)?0:1;
+  $('#cdRes').innerHTML=`<b>${G.dealer?'CPU deals':'You deal'}</b><br><button id="aCont" style="margin-top:8px">Continue</button>`;
+  log(`Cut for deal: you ${ci(u)}, CPU ${ci(c)} → ${nm(G.dealer)} ${G.dealer?'deals':'deal'}`);
+  await waitAct();$('#countArea').innerHTML='';return;
+ }
+}
+
+async function playDeal(){
+ const d=G.dealer;G.deals++;G.gs[0].hands++;G.gs[1].hands++;G.gs[d].cribs++;
+ const deck=shuffle([...Array(52).keys()]);
+ G.dealt=[sortCards(deck.slice(0,6)),sortCards(deck.slice(6,12))];G.hands=[G.dealt[0].slice(),G.dealt[1].slice()];
+ G.crib=[];G.cut=null;G.pile=[];G.count=0;G.showOpp=false;G.played=[[],[]];G.hint=null;G.hintText='';
+ const rec={id:Date.now()+''+Math.random().toString(36).slice(2,6),ts:Date.now(),gameNo:MATCH.games.length+1,matchId:MATCH.id,dealer:d,before:[...G.scores],hand6:G.dealt[0].slice(),peg:[],counts:[],hints:0,level:S.level};
+ G.rec=rec;
+ try{
+  log(`— Deal ${G.deals}: ${nm(d)} ${d?'deals':'deal'} —`);
+  // discard
+  const an=analyzeDiscards(G.dealt[0],d===0,G.scores[0],G.scores[1]);
+  G.phase='discard';G.sel=new Set();
+  status(`Choose 2 cards for ${d?'the <span class="c">CPU</span>\'s':'<span class="u">your</span>'} crib`);
+  render();
+  while(true){const a=await userWait();
+   if(a.type==='hint'){rec.hints++;const b=an.list[0];G.hint=b.dis;G.hintText=`Best: discard ${cis(b.dis)} (${an.mode==='wp'?'win '+pct(b.wp):'net '+fmt(b.total)})`;render();continue}
+   if(a.type==='discard'&&G.sel.size===2)break}
+  const dis=[...G.sel];G.hint=null;G.hintText='';
+  const ci_=an.list.findIndex(o=>o.dis.includes(dis[0])&&o.dis.includes(dis[1]));
+  rec.mode=an.mode;rec.chosen=ci_;
+  rec.analysis=an.list.map((o,i)=>({dis:o.dis,h:+o.handEV.toFixed(3),c:+o.cribEV.toFixed(3),p:+o.pegEV.toFixed(3),t:+o.total.toFixed(3),w:o.wp==null?null:+o.wp.toFixed(4)}))
+   .filter((o,i)=>i<6||i===ci_).map((o,i)=>o);
+  rec.chosenRow=rec.analysis.findIndex(o=>o.dis.includes(dis[0])&&o.dis.includes(dis[1]));
+  const best=an.list[0],mine=an.list[ci_];
+  const loss=an.mode==='wp'?best.wp-mine.wp:best.total-mine.total;
+  rec.discardScore=Math.round(100*Math.exp(-Math.max(0,loss)/(an.mode==='wp'?0.03:1.0)));
+  G.hands[0]=G.hands[0].filter(c=>!dis.includes(c));G.crib.push(...dis);
+  // cpu discard
+  const can=analyzeDiscards(G.dealt[1],d===1,G.scores[1],G.scores[0]);
+  const pick=chooseByLevel(can.list,o=>can.mode==='wp'?o.wp*33:o.total,S.level);
+  G.hands[1]=G.hands[1].filter(c=>!pick.dis.includes(c));G.crib.push(...pick.dis);
+  G.phase='cut';render();log(`Both players discard to ${nm(d)}${d?"'s":"r"} crib`);
+  await sleep(DELAY()/2);
+  G.cut=deck[12];rec.cut=G.cut;render();log(`Starter: ${ci(G.cut)}`);
+  if(rk(G.cut)===10)addPoints(d,2,'pegDealer','His heels');
+  await pegging();
+  finishRec(rec); // coach score is ready as soon as the last card is played
+  await counting();
+ } finally { finishRec(rec) }
+}
+
+function unseenFor(p){const known=new Set([...G.dealt[p],G.cut,...G.played[1-p]]);const u=[];for(let c=0;c<52;c++)if(!known.has(c))u.push(c);return u}
+async function pegging(){
+ G.phase='peg';G.ph=[G.hands[0].slice(),G.hands[1].slice()];G.count=0;G.pile=[];G.seq=[];G.last=-1;
+ let turn=1-G.dealer;
+ while(true){
+  const h=G.ph[turn],canT=h.some(c=>cv(c)+G.count<=31);
+  if(!canT){
+   const canO=G.ph[1-turn].some(c=>cv(c)+G.count<=31);
+   if(canO){
+    if(h.length){
+     if(turn===0&&!S.autoGo){G.myTurn=true;G.needGo=true;status('No playable card — say <b>Go</b>');render();await userWait();G.needGo=false;G.myTurn=false}
+     log(`${nm(turn)} ${turn?'says':'say'} Go`);
+    }
+    turn=1-turn;continue;
+   }
+   if(G.count>0&&G.last>=0){const done=!G.ph[0].length&&!G.ph[1].length;addPoints(G.last,1,pegCat(G.last),done?'Last card':'Go')}
+   if(!G.ph[0].length&&!G.ph[1].length)break;
+   await sleep(DELAY()/2);G.count=0;G.pile=[];G.seq=[];turn=1-G.last;render();continue;
+  }
+  let card;
+  if(turn===0)card=await userPlay();else card=await cpuPlay();
+  G.ph[turn]=G.ph[turn].filter(c=>c!==card);G.played[turn].push(card);G.pile.push(card);G.seq.push(rk(card));G.count+=cv(card);G.last=turn;
+  render();log(`${nm(turn)} ${turn?'plays':'play'} ${ci(card)} — count ${G.count}`);
+  const r=pegScore(G.seq,G.count,true);if(r.p)addPoints(turn,r.p,pegCat(turn),r.why.join(', '));
+  if(G.count===31){await sleep(DELAY());G.count=0;G.pile=[];G.seq=[];render()}
+  turn=1-turn;
+ }
+ G.pile=[];G.count=0;render();
+}
+async function userPlay(){
+ const hand=G.ph[0];
+ const opts=pegOptions(hand,unseenFor(0),G.ph[1].length,G.count,G.seq,G.scores[0],G.scores[1],250);
+ G.curOpts=opts;G.myTurn=true;G.hint=null;G.hintText='';
+ const legal=hand.filter(c=>cv(c)+G.count<=31);
+ let card;
+ if(S.autoLast&&hand.length===1&&legal.length===1){render();await sleep(DELAY()/2);card=hand[0]}
+ else{
+  status('Your turn — play a card');render();
+  while(true){const a=await userWait();
+   if(a.type==='hint'&&opts.length>1){G.rec.hints++;G.hint=hand.filter(c=>rk(c)===opts[0].r).slice(0,1);G.hintText=`Best: ${RN[opts[0].r]} (net ${fmt(opts[0].ev)})`;render();continue}
+   if(a.type==='play'){card=a.card;break}}
+ }
+ if(opts.length>1)G.rec.peg.push({count:G.count,pile:G.pile.slice(),hand:hand.slice(),opts:opts.map(o=>({r:o.r,ev:+o.ev.toFixed(3)})),chosen:rk(card)});
+ G.myTurn=false;G.hint=null;G.hintText='';G.curOpts=null;return card;
+}
+async function cpuPlay(){
+ status('<span class="c">CPU</span> is thinking…');render();
+ const hand=G.ph[1];await sleep(DELAY());
+ const opts=pegOptions(hand,unseenFor(1),G.ph[0].length,G.count,G.seq,G.scores[1],G.scores[0],S.level>=2?250:120);
+ G.gs[1].think+=DELAY();
+ if(opts.length===1)return opts[0].card;
+ const o=chooseByLevel(opts,x=>x.ev,S.level);return hand.find(c=>rk(c)===o.r);
+}
+async function counting(){
+ G.phase='count';G.showOpp=true;render();
+ const d=G.dealer,p=1-d;
+ await countOne(p,G.hands[p],false,p?'CPU hand':'Your hand');
+ await countOne(d,G.hands[d],false,d?'CPU hand':'Your hand');
+ await countOne(d,G.crib,true,d?'CPU crib':'Your crib');
+ $('#countArea').innerHTML='';
+}
+async function countOne(p,cards,isCrib,title){
+ const det=scoreDetail(cards,G.cut,isCrib);let award=det.total;
+ const head=`<b class="${p?'c':'u'}">${title}</b> <span class="cards-inline">${sortCards(cards).map(c=>cardHTML(c,'mini')).join('')}</span> + starter <span class="cards-inline">${cardHTML(G.cut,'mini')}</span>`;
+ if(p===0&&S.manual){
+  status(`Count ${title.toLowerCase()}`);
+  $('#countArea').innerHTML=`<div class="cntbox">${head}<div style="margin-top:8px">Your count: <input type="number" id="cntIn" min="0" max="29"> <button id="aCount">Submit</button></div></div>`;
+  setTimeout(()=>$('#cntIn')&&$('#cntIn').focus(),50);
+  const a=await userWait();award=Math.min(a.value,det.total);
+  G.rec.counts.push({what:title,actual:det.total,claimed:a.value});
+ }
+ const lines=det.items.map(it=>`<li>${it.t} for ${it.p}: ${cis(it.cards)}</li>`).join('')||'<li>Nineteen — no points</li>';
+ const note=(p===0&&S.manual&&G.rec.counts.length)?(()=>{const c=G.rec.counts[G.rec.counts.length-1];return c.claimed===c.actual?' — <b style="color:#2e8b44">correct!</b>':` — you claimed ${c.claimed}${c.claimed>c.actual?' (over-count, you get '+c.actual+')':' (missed '+(c.actual-c.claimed)+')'}`})():'';
+ $('#countArea').innerHTML=`<div class="cntbox">${head} = <b>${det.total}</b>${note}<ul>${lines}</ul><button id="aCont">Continue</button></div>`;
+ const gs=G.gs[p];gs.high=Math.max(gs.high,det.total);if(det.total===0&&!isCrib)gs.zero++;
+ if(p===0&&!isCrib)G.rec.handPts=det.total;
+ status(`${title}: ${det.total}`);
+ addPoints(p,award,isCrib?'crib':'hand',title);
+ await waitAct();
+}
+function finishRec(rec){
+ if(rec.discardScore==null)return;
+ let wsum=0,ssum=0;
+ for(const dd of rec.peg){const b=dd.opts[0].ev,w=dd.opts[dd.opts.length-1].ev,rng=b-w;if(rng<0.05)continue;
+  const ch=dd.opts.find(o=>o.r===dd.chosen);const loss=Math.max(0,b-ch.ev);const sc=100*Math.exp(-loss/0.75);dd.score=Math.round(sc);wsum+=rng;ssum+=rng*sc}
+ rec.pegScore=wsum?Math.round(ssum/wsum):null;
+ rec.countScore=rec.counts.length?Math.round(rec.counts.reduce((a,c)=>a+Math.max(0,100-25*Math.abs(c.claimed-c.actual)),0)/rec.counts.length):null;
+ const parts=[[rec.discardScore,rec.countScore!=null?.5:.6],[rec.pegScore,rec.countScore!=null?.35:.4],[rec.countScore,.15]].filter(x=>x[0]!=null);
+ const tw=parts.reduce((a,x)=>a+x[1],0);rec.overall=Math.round(parts.reduce((a,x)=>a+x[0]*x[1],0)/tw);
+ rec.cpuLevel=LEVELS[S.level];
+ if(!rec.saved){rec.saved=true;DB.hands.push(rec);G.handIds.push(rec.id)}save();
+ setCoachBtn(rec);
+}
+function cls(s,b){return s==null?'':s>=b?'good':s>=b-15?'ok':'bad'}
+function setCoachBtn(rec){
+ const b=$('#coachBtn');b.disabled=false;b.classList.toggle('hidden',false);b.dataset.id=rec.id;
+ b.innerHTML=`Hand coach score: <b>${rec.overall}</b><br><span style="font-weight:400;font-size:13px">Discard ${rec.discardScore} · Pegging ${rec.pegScore??'n/a'}${rec.countScore!=null?' · Counting '+rec.countScore:''}<br><u>Click here for details</u></span>`;
+}
+
+/* ================= coach report ================= */
+function reportHTML(rec){
+ const sc=(l,v,b)=>`<div class="tile">${l}<b>${v??'n/a'}</b>${v!=null?`<span class="pill ${cls(v,b)}">${v>=b?'pro level':v>=b-15?'solid':'needs work'}</span>`:''}</div>`;
+ let h=`<h2>Hand coach — game ${rec.gameNo}, ${new Date(rec.ts).toLocaleString()}</h2>
+ <div class="tiles">${sc('Overall',rec.overall,BENCH.overall)}${sc('Discard',rec.discardScore,BENCH.discard)}${sc('Pegging',rec.pegScore,BENCH.peg)}${rec.countScore!=null?sc('Counting',rec.countScore,BENCH.count):''}</div>
+ <p style="font-size:13px">You were <b>${rec.dealer===0?'dealer (your crib)':'pone (CPU crib)'}</b>. Score before the deal: You ${rec.before[0]} – CPU ${rec.before[1]}. CPU level: ${rec.cpuLevel||''}. Hints used: ${rec.hints}.</p>
+ <h3>1) Discard</h3><div>Dealt: ${cis(rec.hand6)} &nbsp; Starter: ${rec.cut!=null?ci(rec.cut):'—'}</div>
+ <p style="font-size:13px">${rec.mode==='wp'?'<b>Endgame:</b> late in the game the best discard is the one that maximizes your <b>win probability</b>, not points. Ranked by Win %.':'Ranked by net expected points = hand EV (average over all 46 starters) ± crib EV (+ your crib, − CPU crib; assumes the CPU discards sensibly) + peg EV (expected pegging points you minus CPU with those 4 cards, from 60 simulated hands — dealer is naturally positive, pone negative; compare between rows).'}</p>
+ <table class="t"><tr><th>#</th><th>Discard</th><th>Hand EV</th><th>Crib EV</th><th>Peg EV</th><th>Net EV</th>${rec.mode==='wp'?'<th>Win %</th>':''}</tr>`;
+ rec.analysis.forEach((o,i)=>{if(i>=5&&i!==rec.chosenRow)return;
+  h+=`<tr class="${i===rec.chosenRow?'me':i===0?'best':''}"><td>${i===rec.chosenRow?rec.chosen+1:i+1}</td><td>${cis(o.dis)}${i===rec.chosenRow?' ← you':''}</td><td>${o.h.toFixed(2)}</td><td>${fmt(o.c)}</td><td>${o.p!=null?fmt(o.p):'—'}</td><td>${o.t.toFixed(2)}</td>${rec.mode==='wp'?`<td>${pct(o.w)}</td>`:''}</tr>`});
+  h+=`</table><h3>2) Pegging</h3>`;
+ if(!rec.peg.length)h+='<p>No pegging decisions with more than one choice this hand.</p>';
+ else{h+=`<p style="font-size:13px">EV = expected net pegging points from that play to the end of the hand (your points − CPU points), from ${250} simulated CPU hands per decision. A pegging-out play includes a +${WINV} bonus.</p>`;
+  rec.peg.forEach((dd,k)=>{h+=`<div class="dec"><b>Play ${k+1}</b> — count ${dd.count}${dd.pile.length?', pile '+cis(dd.pile):' (you lead)'}; your cards ${cis(dd.hand)}${dd.score!=null?` · score <b>${dd.score}</b>`:' · (all choices equal)'}`;
+   dd.opts.forEach((o,i)=>{h+=`<div class="opt ${i===0?'best':''} ${o.r===dd.chosen?'me':''}"><span>Play ${RN[o.r]} ${i===0?'✓ best':''} ${o.r===dd.chosen?'← you':''}</span><span>${fmt(o.ev)}</span></div>`});h+='</div>'})}
+ if(rec.counts.length){h+='<h3>3) Counting</h3><table class="t"><tr><th>Count</th><th>You claimed</th><th>Actual</th></tr>'+rec.counts.map(c=>`<tr class="${c.claimed===c.actual?'best':'me'}"><td>${c.what}</td><td>${c.claimed}</td><td>${c.actual}</td></tr>`).join('')+'</table>'}
+ h+=`<p style="font-size:12px;color:#555">Scoring: each decision scores 100 × e<sup>−loss</sup>, where loss is EV given up vs. the best play (discard: per 1.0 point, or per 3% win probability in the endgame; pegging: per 0.75 point, weighted by how much the decision mattered). Overall = 60% discard + 40% pegging (50/35/15 with manual counting).</p>`;
+ return h;
+}
+function openCoach(id){const rec=DB.hands.find(r=>r.id===id);if(!rec)return;const p=$('#coachPanel');p.classList.remove('wide');p.innerHTML=`<button class="xbtn" id="cpClose">✕</button>`+reportHTML(rec);p.classList.remove('hidden');p.scrollTop=0;$('#cpClose').onclick=()=>p.classList.add('hidden')}
+$('#coachBtn').onclick=()=>openCoach($('#coachBtn').dataset.id);
+
+/* ================= modals ================= */
+let modalResolve=null;
+function modal(html,{noClose}={}){$('#mBody').innerHTML=html;$('#overlay').classList.remove('hidden');$('#mClose').style.display=noClose?'none':'';return new Promise(r=>modalResolve=r)}
+function closeModal(v){$('#overlay').classList.add('hidden');if(modalResolve){const r=modalResolve;modalResolve=null;r(v)}}
+$('#mClose').onclick=()=>closeModal();
+const fmtTime=ms=>{const s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+
+function gameStatsHTML(g){
+ const r=(l,f)=>`<tr><td>${l}</td><td>${f(g.gs[0],0)}</td><td>${f(g.gs[1],1)}</td></tr>`;
+ const sk=g.skunk===2?'Double skunk':g.skunk===1?'Skunk':'—';
+ return `<div class="stat-head"><div>Game duration</div><div>${Math.round(g.duration/60000)} min</div><div>CPU level</div><div>${g.level}</div><div>Number of deals</div><div>${g.deals}</div><div>Result</div><div>${sk}${g.skunk?` (by ${NAMES[g.winner]})`:''}</div></div>
+ <table class="t"><tr><th></th><th>You</th><th>CPU</th></tr>
+ ${r('Game result',(s,p)=>`${g.winner===p?'1st':'2nd'} (${g.scores[p]})`)}
+ ${r('Thinking time',s=>fmtTime(s.think))}${r('Number of hands',s=>s.hands)}${r('Number of cribs',s=>s.cribs)}
+ ${r('Points scored in hands',s=>s.hand)}${r('Points scored in cribs',s=>s.crib)}${r('Points peg as Pone',s=>s.pegPone)}${r('Points peg as Dealer',s=>s.pegDealer)}
+ ${r('Highest point total (hand or crib)',s=>s.high)}${r('Number of 19 point hands (zero)',s=>s.zero)}
+ ${r('Average coach score',(s,p)=>p?'—':(g.coach??'n/a'))}</table>`;
+}
+async function showGameStats(g,last){
+ await modal(`<h2>Game ${g.no} — ${g.winner===0?'You win! 🎉':'CPU wins'}</h2>${gameStatsHTML(g)}<p><button onclick="closeModal()">${MATCH.len===1?'Close':last?'Match summary':'Next game'}</button></p>`);
+}
+function matchHTML(m){
+ const gs=DB.games.filter(g=>g.matchId===m.id);
+ const tot=k=>[0,1].map(p=>gs.reduce((a,g)=>a+g.gs[p][k],0));
+ let h=`<h2>Match summary — best of ${m.len}: ${m.winner==null?'in progress':m.winner===0?'You win the match! 🏆':'CPU wins the match'}</h2>
+ <p>Match games: You <b>${m.wins[0]}</b> – CPU <b>${m.wins[1]}</b> (a skunk counts as 2 games)</p>
+ <table class="t"><tr><th>Game</th><th>Winner</th><th>Final score</th><th>Skunk</th><th>Your coach avg</th><th>Duration</th></tr>`+
+ gs.map(g=>`<tr><td>${g.no}</td><td>${NAMES[g.winner]}</td><td>${g.scores[0]} – ${g.scores[1]}</td><td>${g.skunk===2?'Double':g.skunk?'Yes':'—'}</td><td>${g.coach??'n/a'}</td><td>${Math.round(g.duration/60000)} min</td></tr>`).join('')+`</table>
+ <h3>Match totals</h3><table class="t"><tr><th></th><th>You</th><th>CPU</th></tr>`+
+ [['Points in hands','hand'],['Points in cribs','crib'],['Peg as Pone','pegPone'],['Peg as Dealer','pegDealer'],['19 hands','zero']].map(([l,k])=>{const t=tot(k);return`<tr><td>${l}</td><td>${t[0]}</td><td>${t[1]}</td></tr>`}).join('')+
+ `<tr><td>Highest hand/crib</td><td>${Math.max(0,...gs.map(g=>g.gs[0].high))}</td><td>${Math.max(0,...gs.map(g=>g.gs[1].high))}</td></tr></table>`;
+ return h;
+}
+
+/* ================= match flow ================= */
+let running=false;
+async function startMatch(){
+ if(running){if(!await ask('Abandon the current match and start a new one?',{ok:'Start new match'}))return;await abortMatch()}
+ running=true;
+ try{await runMatch()}catch(e){if(!(e instanceof Abort))throw e}finally{running=false}
+}
+async function abortMatch(){
+ ABORT=true;if(pending){const j=pendingRej;pending=null;j(new Abort())}if(modalResolve)closeModal();
+ while(running)await new Promise(r=>setTimeout(r,30));
+ ABORT=false;$('#countArea').innerHTML='';$('#coachPanel').classList.add('hidden');
+}
+async function runMatch(){
+ MATCH={id:'m'+Date.now(),len:S.matchLen,wins:[0,0],games:[],start:Date.now(),level:LEVELS[S.level]};
+ const tgt=Math.ceil(MATCH.len/2);
+ while(MATCH.wins[0]<tgt&&MATCH.wins[1]<tgt){
+  G=newGame();$('#log').innerHTML='';$('#coachBtn').classList.add('hidden');$('#coachPanel').classList.add('hidden');render();drawPegs();
+  log(`<b>Game ${MATCH.games.length+1}</b> of best-of-${MATCH.len} vs ${LEVELS[S.level]} CPU`);
+  await cutForDeal();
+  try{while(true){await playDeal();G.dealer=1-G.dealer}}
+  catch(e){if(!(e instanceof GameOver))throw e}
+  G.phase='over';G.showOpp=true;render();
+  const w=G.winner,l=1-w,ls=G.scores[l],skunk=ls<=60?2:ls<=90?1:0;
+  MATCH.wins[w]+=skunk?2:1;
+  const recs=DB.hands.filter(r=>G.handIds.includes(r.id));
+  const g={id:'g'+Date.now(),matchId:MATCH.id,no:MATCH.games.length+1,ts:Date.now(),winner:w,scores:[...G.scores],skunk,duration:Date.now()-G.start,deals:G.deals,gs:G.gs,level:LEVELS[S.level],
+   coach:recs.length?Math.round(recs.reduce((a,r)=>a+r.overall,0)/recs.length):null};
+  MATCH.games.push(g.id);DB.games.push(g);save();
+  status(`${nm(w)} ${w?'wins':'win'} game ${g.no}${skunk?(skunk===2?' — DOUBLE SKUNK!':' — SKUNK!'):''}`);
+  log(`<b>${NAMES[w]} won ${G.scores[0]}–${G.scores[1]}</b>`);
+  $('#countArea').innerHTML='';
+  const last=MATCH.wins[w]>=tgt;
+  await showGameStats(g,last||MATCH.len>1);
+ }
+ MATCH.winner=MATCH.wins[0]>=tgt?0:1;MATCH.end=Date.now();DB.matches.push(MATCH);save();
+ if(MATCH.len>1)await modal(matchHTML(MATCH)+`<p><button onclick="closeModal()">Close</button></p>`);
+ status(`Match over — ${MATCH.winner?'CPU wins':'you win'}. Press <b>New match</b> to play again.`);
+ running=false;
+}
+
+/* ================= settings ================= */
+function settingsHTML(){
+ return `<h2>Match settings</h2>
+ <div class="form-row"><label>Match length</label><br>${[1,3,5,7].map(n=>`<label style="font-weight:400;margin-right:14px"><input type="radio" name="ml" value="${n}" ${S.matchLen===n?'checked':''}> ${n===1?'1 game':'Best of '+n}</label>`).join('')}</div>
+ <div class="form-row"><label>CPU difficulty: <span id="lvlName">${LEVELS[S.level]}</span></label><input type="range" id="lvl" min="0" max="3" step="1" value="${S.level}" style="width:100%"><div class="lvl">${LEVELS.map(l=>`<span>${l}</span>`).join('')}</div></div>
+ <div class="form-row"><label><input type="checkbox" id="sHints" ${S.hints?'checked':''}> Show Hint button</label><br>
+ <label><input type="checkbox" id="sManual" ${S.manual?'checked':''}> Manual counting (adds a Counting coach score)</label><br>
+ <label><input type="checkbox" id="sGo" ${S.autoGo?'checked':''}> Auto-Go</label><br>
+ <label><input type="checkbox" id="sLast" ${S.autoLast?'checked':''}> Auto-play last card</label></div>
+ <div class="form-row"><label>Board</label> <select id="sBoard">${Object.entries(BOARDS).map(([k,b])=>`<option value="${k}" ${S.board===k?'selected':''}>${b.name}</option>`).join('')}</select>
+ &nbsp; <label>Card back</label> <select id="sBack"><option value="red" ${S.back==='red'?'selected':''}>Classic red</option><option value="mn" ${S.back==='mn'?'selected':''}>Northwoods green</option></select></div>
+ <div class="form-row"><label>Custom logo</label> <span style="font-size:12px">(shown on the Minnesota board and the green card back)</span><br>
+ <input type="file" id="sLogo" accept="image/*"> <button class="alt" id="sLogoClr" type="button">Remove logo</button>
+ <span id="logoPrev">${S.logo?`<img src="${S.logo}" style="height:36px;vertical-align:middle;background:#fff;border-radius:4px">`:''}</span></div>
+ <div class="form-row"><label>CPU speed</label> <select id="sSpeed">${['Slow','Normal','Fast'].map((s,i)=>`<option value="${i}" ${S.speed===i?'selected':''}>${s}</option>`).join('')}</select></div>
+ <p style="font-size:12px;color:#555">Games are always to 121 with a cut for first deal. Match length and difficulty apply when a new match starts; other options apply immediately.</p>
+ <button id="sSave">Save</button> <button id="sStart" class="gold">Save &amp; start new match</button>`;
+}
+function openSettings(){
+ modal(settingsHTML());
+ $('#lvl').oninput=e=>$('#lvlName').textContent=LEVELS[e.target.value];
+ const setLogo=v=>{S.logo=v;DB.settings.logo=v;save();drawBoard();applyBack();$('#logoPrev').innerHTML=v?`<img src="${v}" style="height:36px;vertical-align:middle;background:#fff;border-radius:4px">`:''};
+ $('#sLogoClr').onclick=()=>setLogo(null);
+ $('#sLogo').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{
+  const k=Math.min(1,400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);setLogo(c.toDataURL('image/png'))};im.onerror=()=>say('Could not read that image.');im.src=r.result};r.readAsDataURL(f)};
+ const saveS=()=>{S.matchLen=+document.querySelector('input[name=ml]:checked').value;if(!running)S.level=+$('#lvl').value;else if(+$('#lvl').value!==S.level){S.pendingLevel=+$('#lvl').value}
+  S.hints=$('#sHints').checked;S.manual=$('#sManual').checked;S.autoGo=$('#sGo').checked;S.autoLast=$('#sLast').checked;S.speed=+$('#sSpeed').value;S.board=$('#sBoard').value;S.back=$('#sBack').value;drawBoard();applyBack();
+  const {pendingLevel,...keep}=S;DB.settings={...keep,level:pendingLevel??S.level};save();render()};
+ $('#sSave').onclick=()=>{saveS();closeModal()};
+ $('#sStart').onclick=()=>{saveS();if(S.pendingLevel!=null){S.level=S.pendingLevel;delete S.pendingLevel}closeModal();startMatch()};
+}
+
+/* ================= lifetime stats ================= */
+function lifetimeHTML(){
+ const gs=DB.games,hs=DB.hands;
+ const n=gs.length,won=gs.filter(g=>g.winner===0).length;
+ const sk=(w,k)=>gs.filter(g=>g.winner===w&&g.skunk===k).length;
+ const sum=(p,k)=>gs.reduce((a,g)=>a+g.gs[p][k],0);
+ const hands=sum(0,'hands'),cribs=sum(0,'cribs'),pone=gs.reduce((a,g)=>a+g.gs[0].hands-g.gs[0].cribs,0);
+ const avg=(a,b)=>b?a/b:null;
+ const rows=[['Avg points per hand',avg(sum(0,'hand'),hands),BENCH.hand],['Avg points per crib',avg(sum(0,'crib'),cribs),BENCH.crib],
+  ['Avg pegging as Pone (per deal)',avg(sum(0,'pegPone'),pone),BENCH.pegPone],['Avg pegging as Dealer (per deal)',avg(sum(0,'pegDealer'),cribs),BENCH.pegDealer]];
+ const ca=k=>{const v=hs.filter(h=>h[k]!=null);return v.length?v.reduce((a,h)=>a+h[k],0)/v.length:null};
+ const crow=[['Overall coach score','overall',BENCH.overall],['Discard','discardScore',BENCH.discard],['Pegging','pegScore',BENCH.peg],['Counting (manual)','countScore',BENCH.count]];
+ const cmp=(v,b,d=2)=>v==null?'<td>—</td><td>'+b+'</td><td></td>':`<td>${v.toFixed(d)}</td><td>${b}</td><td><span class="pill ${v>=b?'good':v>=b*0.85?'ok':'bad'}">${v>=b?'at/above pro':fmt(v-b,d)}</span></td>`;
+ let h=`<h2>My statistics — all games</h2><div class="tiles">
+ <div class="tile">Games<b>${n}</b></div><div class="tile">Won<b>${won}</b>${n?pct(won/n):''}</div><div class="tile">Matches won<b>${DB.matches.filter(m=>m.winner===0).length}/${DB.matches.length}</b></div>
+ <div class="tile">Skunks for / against<b>${sk(0,1)} / ${sk(1,1)}</b></div><div class="tile">Double skunks for / against<b>${sk(0,2)} / ${sk(1,2)}</b></div><div class="tile">Hands coached<b>${hs.length}</b></div></div>
+ <h3>Scoring vs. pro benchmarks</h3><table class="t"><tr><th>Category</th><th>You</th><th>Pro benchmark</th><th></th></tr>${rows.map(([l,v,b])=>`<tr><td>${l}</td>${cmp(v,b)}</tr>`).join('')}</table>
+ <h3>Coach scores</h3><table class="t"><tr><th>Category</th><th>Your average</th><th>Pro target</th><th></th></tr>${crow.map(([l,k,b])=>`<tr><td>${l}</td>${cmp(ca(k),b,1)}</tr>`).join('')}</table>
+ <h3>Biggest leaks</h3>${leaksHTML()}
+ <h3>Mistake trend (rolling 10-hand average)</h3><canvas id="trend" width="800" height="260" style="width:100%;background:#fff;border-radius:8px"></canvas>
+ <div style="font-size:12px"><span style="color:#123c6b">■ Overall</span> &nbsp; <span style="color:#d08700">■ Discard</span> &nbsp; <span style="color:#2e8b44">■ Pegging</span> &nbsp; <span style="color:#888">--- Pro target 90</span></div>
+ <h3>Past hands (most recent first — click to open the coach report)</h3>
+ <table class="t"><tr><th>Date</th><th>Role</th><th>Dealt</th><th>Overall</th><th>Discard</th><th>Pegging</th></tr>${hs.slice(-100).reverse().map(r=>`<tr style="cursor:pointer" data-h="${r.id}"><td>${new Date(r.ts).toLocaleDateString()}</td><td>${r.dealer===0?'Dealer':'Pone'}</td><td>${cis(r.hand6)}</td><td>${r.overall}</td><td>${r.discardScore}</td><td>${r.pegScore??'n/a'}</td></tr>`).join('')}</table>
+ <h3>Data</h3><p style="font-size:13px">Stats are stored in this browser. Export a backup file regularly.</p>
+ <button id="bExp">Export stats</button> <button id="bImp" class="alt">Import stats</button> <button id="bReset" class="alt" style="background:#933">Reset all stats</button><div id="ioBox" style="margin-top:10px"></div>`;
+ return h;
+}
+
+function computeLeaks(){
+ const L={},hs=DB.hands;
+ const add=(key,name,desc,loss,id)=>{const o=L[key]||(L[key]={key,name,desc,n:0,loss:0,last:null});o.n++;o.loss+=loss;o.last=id};
+ const danger=d=>d.includes(4)||d[0]===d[1]||Math.abs(d[0]-d[1])===1||val(d[0])+val(d[1])===15;
+ for(const r of hs){
+  if(r.analysis&&r.chosenRow>=0){const b=r.analysis[0],c=r.analysis[r.chosenRow];
+   const loss=r.mode==='wp'?(b.w-c.w)*33:b.t-c.t;
+   if(loss>0.15){
+    if(r.mode==='wp')add('end','Endgame discards','Late in the game you chose points over your chance to win.',loss,r.id);
+    else if(r.dealer===0)add('dDis','Discarding as dealer','Missed value when tossing to your own crib.',loss,r.id);
+    else add('pDis','Discarding as pone','Missed value when tossing to the CPU\'s crib.',loss,r.id);
+    const rs=c.dis.map(rk),bs=b.dis.map(rk);
+    if(r.dealer===1&&danger(rs)&&!danger(bs))add('gift','Giving the CPU dangerous crib cards','5s, pairs, 15-combos and touching cards are worth much more in the dealer\'s crib.',loss,r.id);
+    if(r.dealer===0&&!danger(rs)&&danger(bs))add('ownCrib','Under-feeding your own crib','The best toss put 5s, pairs, 15s or touching cards in your crib.',loss,r.id);
+    if(b.h-c.h>0.5)add('hand','Keeping a weaker hand','You kept 4 cards worth noticeably less than the best keep.',b.h-c.h,r.id);
+    if(c.p!=null&&b.p-c.p>0.3)add('pegKeep','Ignoring pegging when choosing a keep','The better discard kept cards that peg better (low cards, pairs, cards that combine with 10s).',b.p-c.p,r.id);
+   }}
+  for(const d of r.peg||[]){const b=d.opts[0],c=d.opts.find(o=>o.r===d.chosen);if(!c)continue;const loss=b.ev-c.ev;if(loss<0.3)continue;
+   const seq=d.pile.map(rk),imm=o=>pegScore(seq.concat(o.r),d.count+val(o.r)),nc=d.count+val(c.r);
+   if(d.count===0&&!d.pile.length)add('lead','Opening leads','Lead safe cards: 4 or lower can\'t be made 15; avoid leading 5s.',loss,r.id);
+   else if(imm(b)>imm(c))add('miss','Missing pegging points','A play that scored right away was available.',loss,r.id);
+   else if(nc===5||nc===21)add('f21','Leaving the count at 5 or 21','Lets the CPU hit 15 or 31 with any 10-card.',loss,r.id);
+   else if(nc>=22)add('late','Managing the count near 31','Choices that gave away Go or 31 points late in a count.',loss,r.id);
+   else add('pegOther','Other pegging choices','Setting up CPU pairs/runs, or spending cards you needed later.',loss,r.id);
+  }
+  for(const k of r.counts||[]){if(k.claimed<k.actual)add('cntMiss','Missed points when counting','You undercounted your hand or crib.',k.actual-k.claimed,r.id);
+   else if(k.claimed>k.actual)add('cntOver','Over-counting','You claimed more than the hand was worth.',k.claimed-k.actual,r.id)}
+ }
+ return Object.values(L).sort((a,b)=>b.loss-a.loss);
+}
+function leaksHTML(){
+ const ls=computeLeaks(),n=DB.hands.length;
+ if(!ls.length)return '<p>No significant leaks found yet. Play more hands!</p>';
+ return `<p style="font-size:13px">Ranked by total points given up compared with best play (win-probability losses are converted at about 1 point per 3%). Click a row to open the most recent example.</p>
+ <table class="t"><tr><th>Leak</th><th>Times</th><th>Avg cost</th><th>Cost per 100 hands</th></tr>${ls.slice(0,8).map(o=>`<tr style="cursor:pointer" data-h="${o.last}"><td style="text-align:left">${o.name}<div style="font-weight:400;font-size:12px">${o.desc}</div></td><td>${o.n}</td><td>${(o.loss/o.n).toFixed(2)}</td><td>${(o.loss/n*100).toFixed(1)}</td></tr>`).join('')}</table>`;
+}
+function drawTrend(){
+ const cv_=$('#trend');if(!cv_)return;const x=cv_.getContext('2d'),W_=cv_.width,H=cv_.height,pad=34;
+ const hs=DB.hands.slice(-200);x.font='12px system-ui';x.fillStyle='#666';
+ if(hs.length<2){x.fillText('Play a few hands to see your trend.',pad,H/2);return}
+ const roll=k=>hs.map((_,i)=>{const w=hs.slice(Math.max(0,i-9),i+1).filter(h=>h[k]!=null);return w.length?w.reduce((a,h)=>a+h[k],0)/w.length:null});
+ const X=i=>pad+(W_-pad-10)*i/(hs.length-1),Y=v=>H-pad+((pad-10-(H-pad))*v/100);
+ x.strokeStyle='#ddd';for(let v=0;v<=100;v+=25){x.beginPath();x.moveTo(pad,Y(v));x.lineTo(W_-10,Y(v));x.stroke();x.fillText(v,4,Y(v)+4)}
+ x.setLineDash([5,4]);x.strokeStyle='#888';x.beginPath();x.moveTo(pad,Y(90));x.lineTo(W_-10,Y(90));x.stroke();x.setLineDash([]);
+ [['overall','#123c6b',3],['discardScore','#d08700',1.5],['pegScore','#2e8b44',1.5]].forEach(([k,c,lw])=>{const r=roll(k);x.strokeStyle=c;x.lineWidth=lw;x.beginPath();let s=false;r.forEach((v,i)=>{if(v==null)return;s?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v));s=true});x.stroke()});
+ x.lineWidth=1;x.fillStyle='#666';x.fillText(`last ${hs.length} hands →`,W_-120,H-10);
+}
+function openStats(){
+ const p=$('#coachPanel');p.classList.add('wide');p.innerHTML=`<button class="xbtn" id="cpClose">✕</button>`+lifetimeHTML();p.classList.remove('hidden');p.scrollTop=0;
+ $('#cpClose').onclick=()=>p.classList.add('hidden');drawTrend();
+ document.querySelectorAll('[data-h]').forEach(tr=>tr.onclick=()=>openCoach(tr.dataset.h));
+ $('#bExp').onclick=()=>{const b=new Blob([JSON.stringify(DB)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='cribbage-coach-stats-'+new Date().toISOString().slice(0,10)+'.json';try{a.click()}catch(e){}
+  $('#ioBox').innerHTML=`<p style="font-size:13px">If no file downloaded (for example on a phone), copy this backup text and save it in a note or email:</p><textarea id="ioTxt" readonly style="width:100%;height:110px;font-size:12px">${JSON.stringify(DB).replace(/&/g,'&amp;').replace(/</g,'&lt;')}</textarea><button id="ioCopy">Copy backup text</button> <span id="ioMsg"></span>`;
+  $('#ioCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#ioTxt').value);$('#ioMsg').textContent='Copied.'}catch(e){$('#ioTxt').select();$('#ioMsg').textContent='Select all and copy manually.'}}};
+ $('#bImp').onclick=()=>{$('#ioBox').innerHTML=`<p style="font-size:13px">Choose a backup file, or paste backup text below.</p><button id="ioFile" class="alt">Choose file…</button><textarea id="ioPaste" style="width:100%;height:90px;margin-top:6px;font-size:12px" placeholder="Paste backup text here"></textarea><button id="ioGo">Import pasted text</button>`;
+  $('#ioFile').onclick=()=>$('#importFile').click();$('#ioGo').onclick=()=>importText($('#ioPaste').value)};
+ $('#bReset').onclick=async()=>{if(await resetStats())openStats()};
+}
+async function importText(txt){let d;try{d=JSON.parse(txt);if(!Array.isArray(d.games)||!Array.isArray(d.hands))throw 0}catch(err){return say('That is not a Cribbage Coach backup.')}
+ if(await ask(`Replace current stats with the backup (${d.games.length} games, ${d.hands.length} hands)?`,{ok:'Replace'})){DB={v:1,settings:DB.settings,games:d.games,hands:d.hands,matches:d.matches||[]};save();openStats()}}
+$('#importFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>importText(r.result);r.readAsText(f);e.target.value=''};
+
+function openHelp(){modal(`<h2>How the coach works</h2>
+<h3>Discard</h3><p>For each of the 15 possible discards, the coach scores your 4 kept cards against all 46 possible starters (exact average), then adds the expected crib value of the two discards — positive for your crib, negative for the CPU's. Crib values come from simulating 3,000 cribs per rank pair in which the other player discards sensibly (a pone throws defensively into your crib; a dealer throws good cards into its own). Finally it adds the expected pegging value of the 4 kept cards, simulated against 60 random opponent hands.</p>
+<h3>Board position</h3><p>Once either player reaches 85, discards are ranked by <b>win probability</b> instead of points, using a table of win chances for every score and dealer combination. Pegging search always treats pegging out as a win.</p>
+<h3>Pegging</h3><p>At each play the coach deals the CPU hundreds of random hands consistent with the cards you can see and searches every remaining sequence of plays. EV is the expected net pegging points (you − CPU) for the rest of the hand.</p>
+<h3>Scores</h3><p>Each decision scores 100 × e<sup>−loss</sup> (loss measured per 1 point for discards, per 3% win probability in the endgame, per 0.75 point for pegging). Pegging decisions are weighted by how much they mattered; decisions where all plays are equal are skipped. Overall = 60% discard + 40% pegging, or 50/35/15 with manual counting.</p>
+<h3>CPU levels</h3><p>Expert always makes the top-rated play. Lower levels make human-like mistakes: they usually pick a play that is close to the best one and rarely a terrible one.</p>
+<h3>Benchmarks (approximate)</h3><p>Hand ${BENCH.hand}, crib ${BENCH.crib}, pegging ${BENCH.pegPone} as pone and ${BENCH.pegDealer} as dealer per deal; coach score target ${BENCH.overall}+.</p>`)}
+
+$('#bNew').onclick=()=>openSettings();
+$('#bSet').onclick=()=>openSettings();
+$('#bStats').onclick=()=>openStats();
+$('#bHelp').onclick=()=>openHelp();
+async function resetStats(){if(!await ask('Reset ALL player stats (saved games, matches, hand coach history and leaks)? Use Export in My stats first if you want a backup.',{ok:'Reset stats'}))return false;
+ DB={v:1,settings:DB.settings,games:[],hands:[],matches:[]};save();
+ const b=$('#coachBtn');b.disabled=true;b.innerHTML='Hand coach<br><span style="font-weight:400">Play a hand to get a coach score</span>';$('#coachPanel').classList.add('hidden');return true}
+$('#bResetT').onclick=async()=>{if(await resetStats())say('Player stats reset.')};
+
+/* ================= init ================= */
+buildW();drawBoard();applyBack();
+// any game button (or a card in your hand) closes the coach / stats panel
+document.addEventListener('click',e=>{const t=e.target;if(!t.closest)return;
+ if(t.closest('#coachPanel')||t.closest('#dlg')||t.closest('#coachBtn')||t.closest('#bStats')||t.closest('#overlay'))return;
+ if(t.closest('button')||t.closest('#myHand .card'))$('#coachPanel').classList.add('hidden')},true);
+status('Welcome to Cribbage Coach — press <b>New match</b> to begin');
+openSettings();
+</script>
+</body>
+</html>
