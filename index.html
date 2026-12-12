@@ -45,13 +45,21 @@ button{font:inherit;border:0;border-radius:6px;padding:8px 14px;background:#2f6d
 button:disabled{background:#999;cursor:default}
 button.alt{background:#555}button.gold{background:#b07a00}
 #countArea:empty{display:none}
+/* desktop: keep the whole left column (hands + coach box) on screen; the hand count shows in the right column */
+@media (min-width:901px){
+ :root{--ch:clamp(58px,calc((100vh - 330px)/3),90px);--cw:calc(var(--ch)*.711)}
+ #side{height:calc(100vh - 70px);position:sticky;top:58px}
+ #side #log{flex:1;max-height:none;min-height:80px}
+ #side #countArea .cntbox{margin:0;font-size:14px}
+ #side #countArea .cntbox ul{max-height:30vh;overflow:auto}
+}
 .cntbox{background:#fff;border-radius:8px;padding:10px;margin-bottom:8px}
 .cntbox ul{margin:6px 0 0;padding-left:18px;font-size:14px}
 .score{display:grid;grid-template-columns:auto 1fr auto auto;gap:4px 8px;align-items:center;background:rgba(255,255,255,.85);border-radius:8px;padding:8px}
 .score .nm{font-weight:700}.score .pts{font-size:22px;font-weight:700;text-align:right}
 .chip{font-size:11px;background:#222;color:#fff;border-radius:9px;padding:1px 6px}
 .dot{width:12px;height:12px;border-radius:50%}
-#board{height:calc(100vh - 80px);min-height:560px;width:auto;max-width:100%;display:block;border-radius:16px;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+#board{height:calc(100vh - 80px);min-height:380px;width:auto;max-width:100%;display:block;border-radius:16px;box-shadow:0 3px 10px rgba(0,0,0,.3)}
 #board.mn{box-shadow:none;border-radius:0}
 #board circle.peg{transition:cx .6s,cy .6s}
 #coachBtn{width:100%;max-width:460px;background:#123c6b;padding:10px;text-align:left;line-height:1.3}
@@ -872,6 +880,9 @@ document.addEventListener('click',e=>{const t=e.target;if(!t.closest)return;
  if(t.closest('button')||t.closest('#myHand .card'))$('#coachPanel').classList.add('hidden')},true);
 status('Welcome to Cribbage Coach — press <b>New match</b> to begin');
 openSettings();
+// desktop: hand-count box goes in the right column above the log; phones keep it in the play area
+{const mq=matchMedia('(min-width:901px)'),place=()=>{const c=$('#countArea');if(mq.matches)$('#side').insertBefore(c,$('#log'));else $('#table').insertBefore(c,$('#myHand').closest('.zone'))};
+ place();mq.addEventListener('change',place)}
 </script>
 </body>
 </html>
