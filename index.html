@@ -45,13 +45,13 @@ button{font:inherit;border:0;border-radius:6px;padding:8px 14px;background:#2f6d
 button:disabled{background:#999;cursor:default}
 button.alt{background:#555}button.gold{background:#b07a00}
 #countArea:empty{display:none}
-/* desktop: keep the whole left column (hands + coach box) on screen; the hand count shows in the right column */
+#boardCol{display:flex;flex-direction:column;align-items:flex-start;gap:10px;max-width:100%}
 @media (min-width:901px){
- :root{--ch:clamp(58px,calc((100vh - 330px)/3),90px);--cw:calc(var(--ch)*.711)}
- #side{height:calc(100vh - 70px);position:sticky;top:58px}
- #side #log{flex:1;max-height:none;min-height:80px}
- #side #countArea .cntbox{margin:0;font-size:14px}
- #side #countArea .cntbox ul{max-height:30vh;overflow:auto}
+ :root{--ch:clamp(58px,calc((100vh - 435px)/3),90px);--cw:calc(var(--ch)*.711)}
+ #board{height:calc(100vh - 175px)!important;min-height:330px!important}
+ body.wideboard #boardCol{width:100%}
+ body.wideboard #board{height:auto!important;width:100%;max-height:calc(100vh - 175px);min-height:0!important}
+ #boardCol #coachBtn{width:auto;min-width:260px;max-width:460px}
 }
 .cntbox{background:#fff;border-radius:8px;padding:10px;margin-bottom:8px}
 .cntbox ul{margin:6px 0 0;padding-left:18px;font-size:14px}
@@ -128,7 +128,7 @@ input[type=number]{width:70px;font-size:18px;padding:4px}
   <div class="zone"><div class="label"><span class="u">My hand</span></div><div id="myHand" class="hand"></div><div id="actions"></div></div>
   <button id="coachBtn" class="hidden" disabled>Hand coach<br><span style="font-weight:400">Play a hand to get a coach score</span></button>
  </section>
- <section id="center"><svg id="board" viewBox="16 114 268 608"></svg></section>
+ <section id="center"><div id="boardCol"><svg id="board" viewBox="16 114 268 608"></svg></div></section>
  <aside id="side">
   <div class="score" id="scoreBox"></div>
   <div id="toolbar"><button id="bNew">New match</button><button id="bStats" class="alt">My stats</button><button id="bSet" class="alt">Settings</button><button id="bHelp" class="alt">Help</button><button id="bResetT" class="alt" style="background:#933">Reset stats</button></div>
@@ -880,8 +880,8 @@ document.addEventListener('click',e=>{const t=e.target;if(!t.closest)return;
  if(t.closest('button')||t.closest('#myHand .card'))$('#coachPanel').classList.add('hidden')},true);
 status('Welcome to Cribbage Coach — press <b>New match</b> to begin');
 openSettings();
-// desktop: hand-count box goes in the right column above the log; phones keep it in the play area
-{const mq=matchMedia('(min-width:901px)'),place=()=>{const c=$('#countArea');if(mq.matches)$('#side').insertBefore(c,$('#log'));else $('#table').insertBefore(c,$('#myHand').closest('.zone'))};
+// desktop: hand coach button sits under the left side of the board; phones keep it under your hand
+{const mq=matchMedia('(min-width:901px)'),place=()=>{const b=$('#coachBtn');if(mq.matches)$('#boardCol').appendChild(b);else $('#table').appendChild(b)};
  place();mq.addEventListener('change',place)}
 </script>
 </body>
